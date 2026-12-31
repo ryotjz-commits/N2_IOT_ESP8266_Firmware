@@ -1,0 +1,36 @@
+name: Build N2 IOT ESP8266
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+      - name: Configure Arduino CLI
+        run: arduino-cli config init
+      - name: Install ESP8266 core
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install esp8266:esp8266@3.1.2
+      - name: Install libraries
+        run: |
+          arduino-cli lib install ArduinoJson@6.21.5
+          arduino-cli lib install PubSubClient
+      - name: Compile NodeMCU V3 LoLin
+        run: arduino-cli compile --fqbn esp8266:esp8266:nodemcuv2 --warnings all --output-dir build .
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: N2_IOT_ESP8266_NodeMCU_V3
+          path: |
+            build/*.bin
+            build/*.elf
+          if-no-files-found: error
