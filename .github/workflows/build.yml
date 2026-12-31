@@ -26,8 +26,21 @@ jobs:
         run: |
           arduino-cli lib install ArduinoJson@6.21.5
           arduino-cli lib install PubSubClient
-      - name: Compile NodeMCU V3 LoLin
-        run: arduino-cli compile --fqbn esp8266:esp8266:nodemcuv2 --warnings all --output-dir build .
+      - name: Locate and compile NodeMCU V3 LoLin sketch
+        shell: bash
+        run: |
+          if [ -f "N2_IOT_ESP8266/N2_IOT.ino" ]; then
+            SKETCH_DIR="N2_IOT_ESP8266"
+          elif [ -f "N2_IOT.ino" ]; then
+            SKETCH_DIR="."
+          else
+            echo "ERROR: N2_IOT.ino tidak ditemukan. Periksa struktur folder repository."
+            echo "Isi direktori kerja:"
+            find . -maxdepth 3 -type f | sort | head -200
+            exit 1
+          fi
+          echo "Compile sketch dari: ${SKETCH_DIR}"
+          arduino-cli compile --fqbn esp8266:esp8266:nodemcuv2 --warnings all --output-dir build "${SKETCH_DIR}"
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
