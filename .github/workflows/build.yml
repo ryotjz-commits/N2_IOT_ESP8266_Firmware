@@ -26,21 +26,35 @@ jobs:
         run: |
           arduino-cli lib install ArduinoJson@6.21.5
           arduino-cli lib install PubSubClient
-      - name: Locate and compile NodeMCU V3 LoLin sketch
+      - name: Locate, stage, and compile NodeMCU V3 LoLin sketch
         shell: bash
         run: |
+          set -euo pipefail
           if [ -f "N2_IOT_ESP8266/N2_IOT.ino" ]; then
-            SKETCH_DIR="N2_IOT_ESP8266"
+            SOURCE_DIR="N2_IOT_ESP8266"
           elif [ -f "N2_IOT.ino" ]; then
-            SKETCH_DIR="."
+            SOURCE_DIR="."
           else
-            echo "ERROR: N2_IOT.ino tidak ditemukan. Periksa struktur folder repository."
-            echo "Isi direktori kerja:"
-            find . -maxdepth 3 -type f | sort | head -200
+            echo "ERROR: N2_IOT.ino tidak ditemukan. Struktur repository:"
+            find . -maxdepth 4 -type f | sort | head -250
             exit 1
           fi
-          echo "Compile sketch dari: ${SKETCH_DIR}"
-          arduino-cli compile --fqbn esp8266:esp8266:nodemcuv2 --warnings all --output-dir build "${SKETCH_DIR}"
+
+          if [ ! -d "${SOURCE_DIR}/src" ]; then
+            echo "ERROR: folder src tidak ditemukan di ${SOURCE_DIR}"
+            exit 1
+          fi
+
+          # Arduino CLI mensyaratkan nama file .ino utama sama dengan nama folder sketch.
+          # Stage ke folder N2_IOT agar tetap valid walaupun nama repository berbeda.
+          SKETCH_DIR="${GITHUB_WORKSPACE}/.arduino-build/N2_IOT"
+          mkdir -p "${SKETCH_DIR}"
+          cp "${SOURCE_DIR}/N2_IOT.ino" "${SKETCH_DIR}/N2_IOT.ino"
+          cp -R "${SOURCE_DIR}/src" "${SKETCH_DIR}/src"
+
+          echo "Source firmware: ${SOURCE_DIR}"
+          echo "Compile sketch Arduino: ${SKETCH_DIR}"
+          arduino-cli compile --fqbn esp8266:esp8266:nodemcuv2 --warnings all --output-dir "${GITHUB_WORKSPACE}/build" "${SKETCH_DIR}"
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
