@@ -20,7 +20,7 @@ void mqttPublishRelayState() {
   doc["device"] = mqttDeviceId;
   doc["uptime"] = millis()/1000UL;
   char payload[256]; size_t n=serializeJson(doc,payload,sizeof(payload));
-  mqttClient.publish(mqttTopicRelay,payload,n,true);
+  mqttClient.publish(mqttTopicRelay,reinterpret_cast<const uint8_t*>(payload),static_cast<unsigned int>(n),true);
 }
 
 void mqttPublishStatus(bool online) {
@@ -30,7 +30,7 @@ void mqttPublishStatus(bool online) {
   doc["ip"] = WiFi.status()==WL_CONNECTED ? WiFi.localIP().toString() : WiFi.softAPIP().toString();
   doc["rssi"] = WiFi.status()==WL_CONNECTED ? WiFi.RSSI() : 0;
   char payload[192]; size_t n=serializeJson(doc,payload,sizeof(payload));
-  mqttClient.publish(mqttTopicStatus,payload,n,true);
+  mqttClient.publish(mqttTopicStatus,reinterpret_cast<const uint8_t*>(payload),static_cast<unsigned int>(n),true);
 }
 
 void mqttPublishAutomation() {
@@ -47,14 +47,14 @@ void mqttPublishAutomation() {
     c["scheduleEnabled"] = scheduleEnabled[i]; c["scheduleOn"] = scheduleOnMinute[i]; c["scheduleOff"] = scheduleOffMinute[i]; c["windowActive"] = false;
   }
   char payload[512]; size_t n=serializeJson(doc,payload,sizeof(payload));
-  mqttClient.publish(mqttTopicAutomation,payload,n,true);
+  mqttClient.publish(mqttTopicAutomation,reinterpret_cast<const uint8_t*>(payload),static_cast<unsigned int>(n),true);
 }
 
 void mqttAck(const char *requestId, bool ok, const char *message) {
   if (!mqttClient.connected()) return;
   StaticJsonDocument<192> doc; if(requestId && *requestId) doc["requestId"]=requestId;
   doc["ok"]=ok; doc["message"]=message; doc["device"]=mqttDeviceId;
-  char payload[192]; size_t n=serializeJson(doc,payload,sizeof(payload)); mqttClient.publish(mqttTopicAck,payload,n,false);
+  char payload[192]; size_t n=serializeJson(doc,payload,sizeof(payload)); mqttClient.publish(mqttTopicAck,reinterpret_cast<const uint8_t*>(payload),static_cast<unsigned int>(n),false);
 }
 
 void mqttCallback(char *topic, byte *payload, unsigned int length) {
