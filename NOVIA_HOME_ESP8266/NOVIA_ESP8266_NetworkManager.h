@@ -42,7 +42,7 @@ void loadAPConfig() {
 }
 
 void saveAPConfig(String ssid, String pass) {
-  if (ssid.length() == 0 || ssid.length() > 32 || pass.length() < 8 || pass.length() > 63) {
+  if (ssid.length() == 0 || ssid.length() > 32 || (pass.length() > 0 && pass.length() < 8) || pass.length() > 63) {
     Serial.println(F("[NOVIA] AP CONFIG REJECTED: invalid SSID/PASSWORD"));
     return;
   }
@@ -115,7 +115,7 @@ void saveWiFiConfig(String ssid, String pass) {
   wifiRetryExponent = 0;
   wifiRetryInterval = WIFI_RETRY_BASE_MS;
   lastWiFiAttempt = millis() - WIFI_RETRY_BASE_MS;
-  Serial.println(F("[NOVIA] WIFI CONFIG SAVED TO LITTLEFS"));
+  Serial.println(F("[NOVIA] WIFI CONFIG SAVED TO LITTLEFS; router connection will start shortly"));
 }
 
 void connectWiFi() {

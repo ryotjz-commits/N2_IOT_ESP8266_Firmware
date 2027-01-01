@@ -19,8 +19,8 @@
 #include "NOVIA_ESP8266_StorageManager.h"
 
 // Network configuration
-static const char DEFAULT_AP_SSID[] = "N2 IOT esp82";
-static const char DEFAULT_AP_PASS[] = "Noke0710";
+static const char DEFAULT_AP_SSID[] = "N2 IOT";
+static const char DEFAULT_AP_PASS[] = "12345678";
 String apSSID = DEFAULT_AP_SSID;
 String apPASS = DEFAULT_AP_PASS;
 IPAddress apIP(192,168,4,1);

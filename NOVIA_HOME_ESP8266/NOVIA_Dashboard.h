@@ -2056,7 +2056,7 @@ const char INDEX_HTML[] PROGMEM = R"NOVIA_R9_HTML(
                 <label for="wifiPassword">Password WiFi</label>
                 <input id="wifiPassword" name="pass" type="password" maxlength="63" placeholder="Kosongkan jika jaringan terbuka" autocomplete="new-password">
                 <button class="wifi-save-button" id="wifiSaveButton" type="submit">Simpan &amp; Hubungkan</button>
-                <p class="wifi-form-status" id="wifiFormStatus" role="status">Tersimpan di memori NVS ESP32.</p>
+                <p class="wifi-form-status" id="wifiFormStatus" role="status">Konfigurasi disimpan di LittleFS ESP8266. Hotspot N2 IOT tetap aktif sebagai akses lokal.</p>
                 <button type="button" class="wifi-action-button" id="wifiForgetButton">Hapus konfigurasi router</button>
               </form>
               <div class="wifi-scan-results" id="wifiScanResults" hidden>
@@ -2611,6 +2611,128 @@ const char INDEX_HTML[] PROGMEM = R"NOVIA_R9_HTML(
         const savedIp = localStorage.getItem("novia-home-router-ip-v1");
         if (savedIp && $("routerDeviceIp")) $("routerDeviceIp").value = savedIp;
       } catch (_) {}
+
+      // WiFi router setup: wire the visible controls to the ESP8266 API.
+      const wifiForm = $("wifiConfigForm");
+      const wifiStatus = $("wifiFormStatus");
+      const wifiScanButton = $("wifiScanButton");
+      const wifiNetworkList = $("wifiNetworkList");
+      const wifiScanResults = $("wifiScanResults");
+      const setWifiStatus = (message, kind = "") => {
+        if (!wifiStatus) return;
+        wifiStatus.textContent = message;
+        wifiStatus.className = "wifi-form-status" + (kind ? " " + kind : "");
+      };
+
+      if (wifiForm) wifiForm.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const ssid = ($("wifiSSID")?.value || "").trim();
+        const pass = $("wifiPassword")?.value || "";
+        const saveButton = $("wifiSaveButton");
+        if (!ssid || ssid.length > 32 || (pass.length > 0 && pass.length < 8) || pass.length > 63) {
+          setWifiStatus("SSID wajib 1–32 karakter. Password kosong untuk WiFi terbuka atau 8–63 karakter.", "error");
+          return;
+        }
+        if (saveButton) saveButton.disabled = true;
+        setWifiStatus("Menyimpan WiFi dan memulai koneksi ke router...");
+        try {
+          const body = new URLSearchParams({ssid, pass});
+          const response = await fetch("/savewifi", {
+            method: "POST",
+            headers: {"Content-Type": "application/x-www-form-urlencoded"},
+            body,
+            cache: "no-store"
+          });
+          const data = await response.json();
+          if (!response.ok || !data.ok) throw new Error(data.error || data.message || "Gagal menyimpan konfigurasi WiFi.");
+          $("wifiPassword").value = "";
+          setWifiStatus("Tersimpan. ESP8266 sedang mencoba terhubung ke " + ssid + ". Hotspot N2 IOT tetap aktif; periksa status koneksi di atas.", "success");
+          setTimeout(refreshSystemDiagnostics, 1800);
+          setTimeout(refreshSystemDiagnostics, 6000);
+          setTimeout(refreshSystemDiagnostics, 12000);
+        } catch (error) {
+          setWifiStatus(error.message || "Tidak dapat menyimpan konfigurasi WiFi.", "error");
+        } finally {
+          if (saveButton) saveButton.disabled = false;
+        }
+      });
+
+      if (wifiScanButton) wifiScanButton.addEventListener("click", async () => {
+        wifiScanButton.disabled = true;
+        wifiScanButton.textContent = "Memindai...";
+        if (wifiScanResults) wifiScanResults.hidden = false;
+        if (wifiNetworkList) wifiNetworkList.textContent = "Memindai jaringan 2.4 GHz...";
+        try {
+          const start = await fetch("/api/scan", {cache: "no-store"});
+          const startData = await start.json();
+          if (!start.ok || !startData.ok) throw new Error(startData.message || "Pemindaian gagal dimulai.");
+          let result = null;
+          const deadline = Date.now() + 35000;
+          while (Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, 1200));
+            try {
+              const response = await fetch("/api/scan/status", {cache: "no-store"});
+              if (!response.ok) continue;
+              const data = await response.json();
+              if (!data.scanning) { result = data; break; }
+            } catch (_) {}
+          }
+          if (!result) throw new Error("Pemindaian timeout. Coba lagi dari hotspot N2 IOT.");
+          const networks = Array.isArray(result.networks) ? result.networks : [];
+          if (!networks.length) {
+            if (wifiNetworkList) wifiNetworkList.textContent = result.error || "Tidak ada jaringan WiFi 2.4 GHz ditemukan.";
+          } else {
+            networks.sort((a, b) => Number(b.rssi || -100) - Number(a.rssi || -100));
+            if (wifiNetworkList) {
+              wifiNetworkList.replaceChildren();
+              networks.forEach(network => {
+                if (!network.ssid) return;
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "wifi-network-item";
+                const name = document.createElement("strong");
+                name.textContent = network.ssid;
+                const detail = document.createElement("span");
+                detail.textContent = `${network.rssi} dBm · CH ${network.channel}${network.secure ? " · Terkunci" : " · Terbuka"}`;
+                button.append(name, detail);
+                button.addEventListener("click", () => {
+                  $("wifiSSID").value = network.ssid;
+                  $("wifiPassword").focus();
+                  setWifiStatus("SSID dipilih. Masukkan password WiFi lalu tekan Simpan & Hubungkan.");
+                });
+                wifiNetworkList.append(button);
+              });
+            }
+          }
+          const count = $("wifiScanCount");
+          if (count) count.textContent = `${networks.length} jaringan`;
+        } catch (error) {
+          if (wifiNetworkList) wifiNetworkList.textContent = error.message || "Pemindaian WiFi gagal.";
+        } finally {
+          wifiScanButton.disabled = false;
+          wifiScanButton.textContent = "Pindai";
+        }
+      });
+
+      $("wifiForgetButton")?.addEventListener("click", async () => {
+        if (!confirm("Hapus SSID dan password router yang tersimpan? Hotspot N2 IOT tetap aktif.")) return;
+        const button = $("wifiForgetButton");
+        button.disabled = true;
+        setWifiStatus("Menghapus konfigurasi WiFi router...");
+        try {
+          const response = await fetch("/api/wifi/forget", {method: "POST", cache: "no-store"});
+          const data = await response.json();
+          if (!response.ok || !data.ok) throw new Error(data.error || "Gagal menghapus konfigurasi.");
+          $("wifiSSID").value = "";
+          $("wifiPassword").value = "";
+          setWifiStatus(data.message || "Konfigurasi router dihapus.", "success");
+          refreshSystemDiagnostics();
+        } catch (error) {
+          setWifiStatus(error.message || "Gagal menghapus konfigurasi WiFi.", "error");
+        } finally {
+          button.disabled = false;
+        }
+      });
 
       const mqttForm = $("mqttConfigForm");
       if (mqttForm) mqttForm.addEventListener("submit", async (ev) => {
